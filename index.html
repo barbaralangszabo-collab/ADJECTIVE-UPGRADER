@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>C1–C2 Adjective Upgrader</title>
+
+<style>
+:root{
+  --bg:#f5f7fb;
+  --card:#ffffff;
+  --muted:#6b7280;
+  --text:#111827;
+  --accent:#22d3ee;
+  --good:#34d399;
+  --warn:#fb923c;
+  --bad:#f87171;
+  --chip:#e0f2fe;
+  --border:rgba(17,24,39,.12);
+  --shadow:0 10px 30px rgba(17,24,39,.12);
+  --radius:16px;
+  --sans: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);background:var(--bg);display:flex;justify-content:center;padding:24px}
+.wrap{max-width:1100px;width:100%}
+header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:16px}
+h1{margin:0}
+.sub{color:var(--muted)}
+.grid{display:flex;flex-direction:column;gap:16px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+.bigWord{
+  font-size:40px;
+  font-weight:900;
+  margin:10px 0;
+  color:#0f172a;
+}
+.tag{
+  font-size:15px;
+  font-weight:700;
+  letter-spacing:.03em;
+  text-transform:uppercase;
+  color:#2563eb; /* strong blue */
+  margin-top:8px;
+}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--border);padding:10px 14px;border-radius:12px;background:#ecfeff;cursor:pointer}
+.select,.input{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:#f1f5ff}
+.select-register{
+  width:220px;
+  padding:6px 10px;
+  font-size:14px;
+}
+.sentence{background:#f1f5ff;border-radius:12px;padding:12px;margin-bottom:10px}
+.blank{color:#fb923c;font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{background:var(--chip);border:1px solid var(--border);border-radius:999px;padding:6px 10px;font-size:13px;cursor:pointer}
+.chip.hidden{
+  background:#e5e7eb;
+  color:transparent;
+  text-shadow:0 0 6px rgba(0,0,0,.4);
+}
+.chip.hidden::after{
+  content:'click to reveal';
+  color:#6b7280;
+  text-shadow:none;
+}
+.result{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--border);display:none}
+.result.good{border-color:var(--good)}
+.result.warn{border-color:var(--warn)}
+.result.bad{border-color:var(--bad)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>C1–C2 Adjective Upgrader</h1>
+    <div class="sub">Replace the highlighted adjective with a more precise synonym that fits the chosen register (informal, formal, or academic). Focus on accuracy, nuance, and appropriacy.</div>
+  </div>
+  <button class="btn" id="howBtn">How to play</button>
+</header>
+
+<div class="card" id="howPanel" style="display:none">
+  <strong>How to play</strong>
+  <ol style="margin-top:8px">
+    <li>Read the sentence and identify the <strong>basic adjective</strong>.</li>
+    <li>Choose the <strong>register</strong> (informal, formal, academic).</li>
+    <li>Select or type a <strong>more precise adjective</strong>.</li>
+    <li>Click <strong>Check</strong> to see feedback.</li>
+  </ol>
+</div>
+<div class="grid">
+<section class="card">
+  <div class="tag tag-base">Base adjective</div>
+  <div class="bigWord" id="baseAdj"></div>
+  <div class="tag tag-register">Register</div>
+<div class="row">
+  <select class="select select-register" id="registerSelect">
+    <option value="all">All</option>
+    <option value="informal">Informal</option>
+    <option value="formal">Formal</option>
+    <option value="academic">Academic</option>
+  </select>
+</div>
+  <p class="sentence" id="sentence"></p>
+  <input class="input" id="answer" placeholder="Type a better adjective">
+  <div class="chips" id="suggestChips"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn" id="newTaskBtn">New</button>
+    <button class="btn" id="checkBtn">Check</button>
+  </div>
+  <div class="result" id="result"></div>
+
+  <hr style="margin:16px 0;border:none;border-top:1px solid var(--border)">
+  <strong>Synonym bank</strong>
+  <div id="bankRows"></div>
+</section>
+
+</div>
+</div>
+<script>
+// ================= DATA =================
+const BANK = [
+  {
+    base:'good',
+    sentence:'The plan is <span class="blank">good</span>.',
+    options:[
+      // informal (4)
+      {word:'great',register:'informal'},
+      {word:'solid',register:'informal'},
+      {word:'excellent',register:'informal'},
+      {word:'decent',register:'informal'},
+      // formal (4)
+      {word:'effective',register:'formal'},
+      {word:'reliable',register:'formal'},
+      {word:'commendable',register:'formal'},
+      {word:'impressive',register:'formal'},
+      // academic (4)
+      {word:'sound',register:'academic'},
+      {word:'robust',register:'academic'},
+      {word:'valid',register:'academic'},
+      {word:'well-founded',register:'academic'}
+    ]
+  },
+  {
+    base:'bad',
+    sentence:'That was a <span class="blank">bad</span> decision.',
+    options:[
+      // informal (4)
+      {word:'poor',register:'informal'},
+      {word:'awful',register:'informal'},
+      {word:'terrible',register:'informal'},
+      {word:'lousy',register:'informal'},
+      // formal (4)
+      {word:'flawed',register:'formal'},
+      {word:'ineffective',register:'formal'},
+      {word:'ill-advised',register:'formal'},
+      {word:'misguided',register:'formal'},
+      // academic (4)
+      {word:'problematic',register:'academic'},
+      {word:'detrimental',register:'academic'},
+      {word:'counterproductive',register:'academic'},
+      {word:'suboptimal',register:'academic'}
+    ]
+  },
+  {
+    base:'important',
+    sentence:'This issue is <span class="blank">important</span>.',
+    options:[
+      // informal (4)
+      {word:'big',register:'informal'},
+      {word:'key',register:'informal'},
+      {word:'vital',register:'informal'},
+      {word:'huge',register:'informal'},
+      // formal (4)
+      {word:'crucial',register:'formal'},
+      {word:'essential',register:'formal'},
+      {word:'significant',register:'formal'},
+      {word:'consequential',register:'formal'},
+      // academic (4)
+      {word:'pivotal',register:'academic'},
+      {word:'paramount',register:'academic'},
+      {word:'salient',register:'academic'},
+      {word:'of central importance',register:'academic'}
+    ]
+  },
+  {
+    base:'interesting',
+    sentence:'The lecture was <span class="blank">interesting</span>.',
+    options:[
+      // informal (4)
+      {word:'cool',register:'informal'},
+      {word:'fascinating',register:'informal'},
+      {word:'intriguing',register:'informal'},
+      {word:'gripping',register:'informal'},
+      // formal (4)
+      {word:'engaging',register:'formal'},
+      {word:'absorbing',register:'formal'},
+      {word:'compelling',register:'formal'},
+      {word:'stimulating',register:'formal'},
+      // academic (4)
+      {word:'thought-provoking',register:'academic'},
+      {word:'insightful',register:'academic'},
+      {word:'conceptually rich',register:'academic'},
+      {word:'analytically rigorous',register:'academic'}
+    ]
+  },
+  {
+    base:'difficult',
+    sentence:'The task was <span class="blank">difficult</span>.',
+    options:[
+      // informal (4)
+      {word:'hard',register:'informal'},
+      {word:'tricky',register:'informal'},
+      {word:'tough',register:'informal'},
+      {word:'awkward',register:'informal'},
+      // formal (4)
+      {word:'challenging',register:'formal'},
+      {word:'demanding',register:'formal'},
+      {word:'onerous',register:'formal'},
+      {word:'arduous',register:'formal'},
+      // academic (4)
+      {word:'taxing',register:'academic'},
+      {word:'complex',register:'academic'},
+      {word:'methodologically challenging',register:'academic'},
+      {word:'formidable',register:'academic'}
+    ]
+  },
+  {
+    base:'boring',
+    sentence:'The report was <span class="blank">boring</span>.',
+    options:[
+      // informal (4)
+      {word:'dull',register:'informal'},
+      {word:'dry',register:'informal'},
+      {word:'mind-numbing',register:'informal'},
+      {word:'deadly',register:'informal'},
+      // formal (4)
+      {word:'uninspiring',register:'formal'},
+      {word:'tedious',register:'formal'},
+      {word:'repetitive',register:'formal'},
+      {word:'wearisome',register:'formal'},
+      // academic (4)
+      {word:'monotonous',register:'academic'},
+      {word:'lacking in depth',register:'academic'},
+      {word:'theoretically thin',register:'academic'},
+      {word:'devoid of insight',register:'academic'}
+    ]
+  }
+  ,
+  {
+    base:'easy',
+    sentence:'The exam was <span class="blank">easy</span>.',
+    options:[
+      {word:'simple',register:'informal'},
+      {word:'straightforward',register:'informal'},
+      {word:'easy-going',register:'informal'},
+      {word:'no problem',register:'informal'},
+      {word:'manageable',register:'formal'},
+      {word:'undemanding',register:'formal'},
+      {word:'accessible',register:'formal'},
+      {word:'clear-cut',register:'formal'},
+      {word:'elementary',register:'academic'},
+      {word:'uncomplicated',register:'academic'},
+      {word:'low-level',register:'academic'},
+      {word:'cognitively simple',register:'academic'}
+    ]
+  },
+  {
+    base:'big',
+    sentence:'They made a <span class="blank">big</span> mistake.',
+    options:[
+      {word:'huge',register:'informal'},
+      {word:'massive',register:'informal'},
+      {word:'giant',register:'informal'},
+      {word:'enormous',register:'informal'},
+      {word:'major',register:'formal'},
+      {word:'considerable',register:'formal'},
+      {word:'substantial',register:'formal'},
+      {word:'serious',register:'formal'},
+      {word:'significant',register:'academic'},
+      {word:'extensive',register:'academic'},
+      {word:'large-scale',register:'academic'},
+      {word:'far-reaching',register:'academic'}
+    ]
+  },
+  {
+    base:'small',
+    sentence:'There has been a <span class="blank">small</span> improvement.',
+    options:[
+      {word:'tiny',register:'informal'},
+      {word:'little',register:'informal'},
+      {word:'minor-ish',register:'informal'},
+      {word:'wee',register:'informal'},
+      {word:'slight',register:'formal'},
+      {word:'minor',register:'formal'},
+      {word:'modest',register:'formal'},
+      {word:'limited',register:'formal'},
+      {word:'marginal',register:'academic'},
+      {word:'negligible',register:'academic'},
+      {word:'minimal',register:'academic'},
+      {word:'statistically insignificant',register:'academic'}
+    ]
+  },
+  {
+    base:'fast',
+    sentence:'The company has grown <span class="blank">fast</span>.',
+    options:[
+      {word:'quick',register:'informal'},
+      {word:'rapid-fire',register:'informal'},
+      {word:'speedy',register:'informal'},
+      {word:'lightning-fast',register:'informal'},
+      {word:'rapid',register:'formal'},
+      {word:'swift',register:'formal'},
+      {word:'accelerated',register:'formal'},
+      {word:'prompt',register:'formal'},
+      {word:'exponential',register:'academic'},
+      {word:'meteoric',register:'academic'},
+      {word:'high-velocity',register:'academic'},
+      {word:'rapidly expanding',register:'academic'}
+    ]
+  },
+  {
+    base:'slow',
+    sentence:'Progress has been <span class="blank">slow</span>.',
+    options:[
+      {word:'sluggish',register:'informal'},
+      {word:'draggy',register:'informal'},
+      {word:'plodding',register:'informal'},
+      {word:'lazy',register:'informal'},
+      {word:'gradual',register:'formal'},
+      {word:'steady',register:'formal'},
+      {word:'protracted',register:'formal'},
+      {word:'delayed',register:'formal'},
+      {word:'incremental',register:'academic'},
+      {word:'laborious',register:'academic'},
+      {word:'low-rate',register:'academic'},
+      {word:'time-consuming',register:'academic'}
+    ]
+  },
+  {
+    base:'useful',
+    sentence:'The feedback was <span class="blank">useful</span>.',
+    options:[
+      {word:'handy',register:'informal'},
+      {word:'helpful',register:'informal'},
+      {word:'practical',register:'informal'},
+      {word:'nice',register:'informal'},
+      {word:'valuable',register:'formal'},
+      {word:'beneficial',register:'formal'},
+      {word:'constructive',register:'formal'},
+      {word:'relevant',register:'formal'},
+      {word:'instrumental',register:'academic'},
+      {word:'informative',register:'academic'},
+      {word:'methodologically useful',register:'academic'},
+      {word:'analytically valuable',register:'academic'}
+    ]
+  },
+  {
+    base:'clear',
+    sentence:'The explanation was <span class="blank">clear</span>.',
+    options:[
+      {word:'obvious',register:'informal'},
+      {word:'easy to get',register:'informal'},
+      {word:'crystal-clear',register:'informal'},
+      {word:'straight-up',register:'informal'},
+      {word:'explicit',register:'formal'},
+      {word:'unambiguous',register:'formal'},
+      {word:'well-defined',register:'formal'},
+      {word:'transparent',register:'formal'},
+      {word:'conceptually clear',register:'academic'},
+      {word:'coherent',register:'academic'},
+      {word:'well-articulated',register:'academic'},
+      {word:'clearly delineated',register:'academic'}
+    ]
+  },
+  {
+    base:'wrong',
+    sentence:'The assumption was <span class="blank">wrong</span>.',
+    options:[
+      {word:'off',register:'informal'},
+      {word:'way off',register:'informal'},
+      {word:'dodgy',register:'informal'},
+      {word:'messed up',register:'informal'},
+      {word:'incorrect',register:'formal'},
+      {word:'mistaken',register:'formal'},
+      {word:'inaccurate',register:'formal'},
+      {word:'faulty',register:'formal'},
+      {word:'erroneous',register:'academic'},
+      {word:'invalid',register:'academic'},
+      {word:'untenable',register:'academic'},
+      {word:'theoretically unsound',register:'academic'}
+    ]
+  },
+  {
+    base:'effective',
+    sentence:'The policy was <span class="blank">effective</span>.',
+    options:[
+      {word:'worked',register:'informal'},
+      {word:'did the job',register:'informal'},
+      {word:'spot-on',register:'informal'},
+      {word:'on point',register:'informal'},
+      {word:'successful',register:'formal'},
+      {word:'efficient',register:'formal'},
+      {word:'productive',register:'formal'},
+      {word:'impactful',register:'formal'},
+      {word:'efficacious',register:'academic'},
+      {word:'outcome-oriented',register:'academic'},
+      {word:'evidence-based',register:'academic'},
+      {word:'high-impact',register:'academic'}
+    ]
+  }
+];
+
+// ================= ELEMENTS =================
+const baseAdjEl = document.getElementById('baseAdj');
+const sentenceEl = document.getElementById('sentence');
+const answerEl = document.getElementById('answer');
+const chipsEl = document.getElementById('suggestChips');
+const resultEl = document.getElementById('result');
+const bankRows = document.getElementById('bankRows');
+const registerSelect = document.getElementById('registerSelect');
+
+let current = null;
+
+// ================= HELPERS =================
+function pick(arr){
+  return arr[Math.floor(Math.random()*arr.length)];
+}
+
+function renderBank(){
+  bankRows.innerHTML = '';
+  BANK.forEach(item => {
+    const row = document.createElement('div');
+    row.style.marginBottom = '12px';
+    row.innerHTML = `<strong>${item.base}</strong><br>` +
+      item.options.map(o =>
+        `<span class="chip" data-word="${o.word}">${o.word}</span>`
+      ).join('');
+    bankRows.appendChild(row);
+  });
+}
+
+// ================= CORE FUNCTIONS =================
+function newTask(){
+  current = pick(BANK);
+  baseAdjEl.textContent = current.base;
+  sentenceEl.innerHTML = current.sentence;
+  answerEl.value = '';
+  resultEl.style.display = 'none';
+
+  const reg = registerSelect.value;
+  const filtered = current.options.filter(o =>
+    reg === 'all' || o.register === reg
+  );
+
+  chipsEl.innerHTML = filtered.map(o =>
+    `<span class="chip hidden" data-word="${o.word}" data-register="${o.register}">${o.word}</span>`
+  ).join('');
+}
+
+function check(){
+  const val = answerEl.value.toLowerCase().trim();
+  const target = registerSelect.value;
+
+  resultEl.style.display = 'block';
+
+  if(!val){
+    resultEl.className = 'result warn';
+    resultEl.textContent = 'Type an adjective first.';
+    return;
+  }
+
+  const match = current.options.find(o => val.includes(o.word));
+
+  if(!match){
+    resultEl.className = 'result bad';
+    resultEl.textContent = 'This adjective does not fit the task.';
+    return;
+  }
+
+  if(target === 'all' || match.register === target){
+    resultEl.className = 'result good';
+    resultEl.textContent = `Good choice. Appropriate for ${match.register} register.`;
+  } else {
+    resultEl.className = 'result warn';
+    resultEl.textContent = `Good adjective, but too ${match.register} for a ${target} context.`;
+  }
+}
+
+// ================= EVENTS =================
+
+document.getElementById('howBtn').onclick = () => {
+  const panel = document.getElementById('howPanel');
+  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+};
+
+
+
+
+chipsEl.onclick = e => {
+  if(e.target.classList.contains('chip')){
+    if(e.target.classList.contains('hidden')){
+      e.target.classList.remove('hidden');
+      return;
+    }
+    answerEl.value = e.target.dataset.word;
+  }
+};
+
+bankRows.onclick = e => {
+  if(e.target.classList.contains('chip')){
+    if(e.target.classList.contains('hidden')){
+      e.target.classList.remove('hidden');
+      return;
+    }
+    answerEl.value = e.target.dataset.word;
+  }
+};
+
+document.getElementById('newTaskBtn').onclick = newTask;
+document.getElementById('checkBtn').onclick = check;
+registerSelect.onchange = newTask;
+
+// ================= INIT =================
+renderBank();
+newTask();
+</script>
+</body>
+</html>
